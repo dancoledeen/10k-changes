@@ -73,24 +73,29 @@ def build(ticker, submissions, facts, get=edgar.download):
     }
 
 
+def make_report(company, top=""):
+    """Do everything for one company. Returns its ticker and the finished page."""
+    cik = edgar.find_cik(company)
+    submissions = edgar.download(f"https://data.sec.gov/submissions/CIK{cik:010d}.json")
+    edgar.check_supported(submissions)
+    ticker = company.upper().replace(".", "-")
+    if ticker.isdigit() and submissions.get("tickers"):
+        ticker = submissions["tickers"][0]
+    facts = edgar.download(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json")
+    return ticker, report.make_page(build(ticker, submissions, facts), percent_change, top)
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("Give one stock ticker, like this:  python3 compare.py CMG")
     try:
-        cik = edgar.find_cik(sys.argv[1])
-        submissions = edgar.download(f"https://data.sec.gov/submissions/CIK{cik:010d}.json")
-        edgar.check_supported(submissions)
-        ticker = sys.argv[1].upper().replace(".", "-")
-        if ticker.isdigit() and submissions.get("tickers"):
-            ticker = submissions["tickers"][0]
-        facts = edgar.download(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json")
-        data = build(ticker, submissions, facts)
+        ticker, page = make_report(sys.argv[1])
     except edgar.CannotCompare as problem:
         sys.exit(str(problem))
 
     path = FOLDER / "reports" / f"{ticker}.html"
     path.parent.mkdir(exist_ok=True)
-    path.write_text(report.make_page(data, percent_change), encoding="utf-8")
+    path.write_text(page, encoding="utf-8")
     print(f"Wrote {path}")
 
 

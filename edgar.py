@@ -96,16 +96,41 @@ def download(url):
         raise CannotCompare(f"Couldn't reach the SEC: {error.reason}") from error
 
 
+def load_tickers():
+    """{ticker: [SEC ID, company name]}, with the biggest companies first."""
+    return json.loads(TICKER_FILE.read_text(encoding="utf-8"))
+
+
+def search(text, limit=8):
+    """Companies that match a ticker or part of a name, as (ticker, name) pairs."""
+    tickers = load_tickers()
+    wanted = text.strip().lower()
+    exact = wanted.upper().replace(".", "-")
+    starts, contains = [], []
+    for ticker, (_, name) in tickers.items():
+        if name.lower().startswith(wanted):
+            starts.append(ticker)
+        elif " " + wanted in name.lower():
+            contains.append(ticker)
+    found, seen = [], set()
+    for ticker in ([exact] if exact in tickers else []) + starts + contains:
+        cik, name = tickers[ticker]
+        if cik not in seen:  # some companies have several tickers, like GOOGL and GOOG
+            seen.add(cik)
+            found.append((ticker, name))
+    return found[:limit]
+
+
 def find_cik(company):
     """Turn a ticker into the company's SEC ID number. The ID itself works too."""
     if company.isdigit():
         return int(company)
-    tickers = json.loads(TICKER_FILE.read_text(encoding="utf-8"))
+    tickers = load_tickers()
     ticker = company.upper().replace(".", "-")
     if ticker not in tickers:
         raise CannotCompare(f"{ticker} isn't in the ticker list. If it's a new listing, look up the "
                             "company's CIK number on sec.gov and use that instead.")
-    return tickers[ticker]
+    return tickers[ticker][0]
 
 
 def check_supported(submissions):

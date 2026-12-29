@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import compare
 import edgar
 import report
+import website
 
 YEARLY = {  # label: value for year i (1 to 5), for things measured over a whole year
     "Revenues": lambda i: i * 100e6,
@@ -151,6 +152,26 @@ class Refusals(unittest.TestCase):
         submissions["filings"]["recent"]["form"][1:] = ["20-F"] * 4
         with self.assertRaises(edgar.CannotCompare):
             compare.build("TEST", submissions, facts)
+
+
+class Searching(unittest.TestCase):
+    def go_to(self, text):
+        return website.pick_match(text, edgar.search(text))
+
+    def test_ticker_goes_straight_to_the_report(self):
+        self.assertEqual([self.go_to(t) for t in ["cmg", "GE", "brk.b", " AAPL "]], ["CMG", "GE", "BRK-B", "AAPL"])
+
+    def test_name_finds_the_company(self):
+        self.assertEqual(self.go_to("chipotle"), "CMG")
+        self.assertEqual(edgar.search("starbucks")[0][0], "SBUX")
+
+    def test_asks_when_a_name_is_also_a_ticker(self):
+        self.assertIsNone(self.go_to("team"))  # Atlassian's ticker, and a company called Team
+        self.assertEqual(self.go_to("sony"), "SONY")
+
+    def test_typed_text_cannot_add_code_to_the_page(self):
+        page = website.matches_page("<script>bad", [])
+        self.assertNotIn("<script>bad", page)
 
 
 class Math(unittest.TestCase):

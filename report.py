@@ -289,6 +289,7 @@ svg text { text-anchor:middle; font-size:12px; fill:var(--soft); }
 svg .value { fill:var(--ink); font-weight:600; }
 .axis { stroke:var(--rule); } .s1 { fill:var(--s1); } .s2 { fill:var(--s2); }
 .line { fill:none; stroke:var(--s1); stroke-width:2; stroke-linejoin:round; }
+.matches { list-style:none; padding:0; } .matches a { display:block; padding:10px 0; border-bottom:1px solid var(--rule); }
 .dot { fill:var(--s1); stroke:var(--card); stroke-width:2; }
 .hit { fill:var(--ink); fill-opacity:0; outline:none; }
 .hit:hover, .hit:focus-visible { fill-opacity:.06; }
@@ -296,7 +297,12 @@ svg .value { fill:var(--ink); font-weight:600; }
   font-size:12px; pointer-events:none; max-width:240px; }
 details { margin-top:16px; } .sources td { font-size:12px; white-space:normal; overflow-wrap:anywhere; } summary { cursor:pointer; }
 footer { margin-top:24px; font-size:12px; color:var(--soft); }
-@media (max-width:700px) { main { padding:20px 16px; } .charts { grid-template-columns:1fr; }
+.search { max-width:960px; margin:0 auto 16px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.search a { font-weight:600; text-decoration:none; margin-right:auto; }
+input, button { font:inherit; font-size:16px; height:44px; padding:0 14px; border-radius:6px; }
+input { width:260px; max-width:100%; flex:0 1 auto; background:var(--card); color:inherit; border:1px solid var(--soft); }
+button { background:var(--ink); color:var(--card); border:0; cursor:pointer; }
+@media (max-width:700px) { .search a { width:100%; } .search input { flex:1; min-width:0; } main { padding:20px 16px; } .charts { grid-template-columns:1fr; }
   dl { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:10px; }
   table { font-size:13px; } th, td { padding:7px 4px; } td.change { white-space:normal; } }
 @media print {
@@ -304,6 +310,7 @@ footer { margin-top:24px; font-size:12px; color:var(--soft); }
   :root, :root[data-theme], :root:not([data-theme]) { color-scheme:light; --page:#fff; --card:#fff; --ink:#191919; --soft:#666; --rule:#e2e2e2;
     --s1:#257de0; --s2:#f47230; }
   * { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+  .search { display:none; }
   body { padding:0; font-size:11px; line-height:1.4; } main { padding:0; max-width:none; }
   h1 { font-size:20px; } h2 { margin:14px 0 4px; font-size:13px; } li { margin:1px 0; }
   th, td { padding:3px 6px; } .note { display:inline; margin-left:6px; font-size:10px; }
@@ -333,7 +340,8 @@ addEventListener('scroll', () => { tip.hidden = true; });
 """
 
 
-def make_page(data, percent_change):
+def make_page(data, percent_change, top=""):
+    """The whole page. The website passes its search bar in as "top"."""
     history = data["history"]
     old, new = history[-2:]
     latest, prior = data["latest_filing"], data["prior_filing"]
@@ -397,7 +405,7 @@ def make_page(data, percent_change):
 <style>{STYLE}</style>
 </head>
 <body>
-<main>
+{top}<main>
 <h1>{name}: what changed in the {new["year"]} 10-K</h1>
 <p class="soft">Year ended {long_date(latest["year_end"])}, compared with the year before</p>
 <ul>{bullets}</ul>
