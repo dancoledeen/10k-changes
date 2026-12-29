@@ -201,8 +201,10 @@ def line_chart(title, history, key):
 STYLE = """
 :root { color-scheme: light; --page:#f9f9f9; --card:#fff; --ink:#191919; --soft:#666;
   --rule:#e2e2e2; --s1:#257de0; --s2:#f47230; }
-@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#0b0b0b;
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --page:#0b0b0b;
   --card:#191919; --ink:#efefef; --soft:#9c9c9c; --rule:#383838; --s1:#338ced; --s2:#e76624; } }
+:root[data-theme="dark"] { color-scheme: dark; --page:#0b0b0b;
+  --card:#191919; --ink:#efefef; --soft:#9c9c9c; --rule:#383838; --s1:#338ced; --s2:#e76624; }
 * { box-sizing: border-box; }
 body { margin:0; padding:24px 16px; background:var(--page); color:var(--ink);
   font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -242,7 +244,7 @@ footer { margin-top:24px; font-size:12px; color:var(--soft); }
   table { font-size:13px; } th, td { padding:7px 4px; } td.change { white-space:normal; } }
 @media print {
   @page { size:letter; margin:12mm; }
-  :root { color-scheme:light; --page:#fff; --card:#fff; --ink:#191919; --soft:#666; --rule:#e2e2e2;
+  :root, :root[data-theme], :root:not([data-theme]) { color-scheme:light; --page:#fff; --card:#fff; --ink:#191919; --soft:#666; --rule:#e2e2e2;
     --s1:#257de0; --s2:#f47230; }
   * { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
   body { padding:0; font-size:11px; line-height:1.4; } main { padding:0; max-width:none; }
@@ -322,6 +324,7 @@ def make_page(data, percent_change):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{name}: what changed in the {new["year"]} 10-K</title>
+<meta name="claude:search" content="A one-page report on what changed in {name}'s {new["year"]} 10-K compared with the year before. It has a table, three charts and the reasons for changes in revenue, operating margin, debt, leases and cash, with links to both SEC filings.">
 <style>{STYLE}</style>
 </head>
 <body>
