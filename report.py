@@ -12,20 +12,19 @@ def money(value):
         return "$0"
     if round(size / 1e6) >= 1000:
         text = f"${size / 1e9:.2f}B"
-    else:
+    elif size >= 1e7:
         text = f"${size / 1e6:.0f}M"
+    else:
+        text = f"${size / 1e6:.1f}M"
     return "-" + text if value < 0 else text
 
 
-def signed(value, unit):
-    return f"{value:+.1f}{unit}"
+def percent(value):
+    return f"{value:.1f}%"
 
 
-def money_change(old, new, percent_change):
-    if old == new:
-        return "No change"
-    pct = percent_change(old, new)
-    return "New this year" if pct is None else signed(pct, "%")
+def show(value, style=money):
+    return "Not found" if value is None else style(value)
 
 
 def long_date(iso):
@@ -33,70 +32,98 @@ def long_date(iso):
     return f"{d:%B} {d.day}, {d.year}"
 
 
-# ---- Summary sentences, filled in from the math ----
+# ---- Sentences, filled in from the math ----
 
-def moved(old, new, up="rose", down="fell"):
-    return up if new > old else down
+def change_text(old, new, percent_change):
+    """For example: "rose 5.4% to $11.93B"."""
+    pct = percent_change(old, new)
+    if pct is None or new < 0:
+        return f"went from {money(old)} to {money(new)}"
+    if abs(pct) < 0.05:
+        return f"was flat at {money(new)}"
+    return f"{'rose' if pct > 0 else 'fell'} {abs(pct):.1f}% to {money(new)}"
+
+
+def join_list(parts):
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
 def summary(history, percent_change):
-    before, old, new = history[-3:]
-    lines = []
+    old, new = history[-2:]
+    lines = [f"Revenue {change_text(old['revenue'], new['revenue'], percent_change)}."]
+    if len(history) > 2 and history[-3]["revenue"]:
+        last = percent_change(history[-3]["revenue"], old["revenue"])
+        lines[0] += f" The year before, it {'rose' if last >= 0 else 'fell'} {abs(last):.1f}%."
 
-    growth = percent_change(old["revenue"], new["revenue"])
-    last_growth = percent_change(before["revenue"], old["revenue"])
-    lines.append(
-        f"Revenue {moved(old['revenue'], new['revenue'])} {abs(growth):.1f}% to "
-        f"{money(new['revenue'])}. The year before, it "
-        f"{moved(before['revenue'], old['revenue'])} {abs(last_growth):.1f}%.")
+    if old["margin"] is None or new["margin"] is None:
+        lines.append("Operating margin wasn't found. Some companies don't report operating income.")
+    else:
+        lines.append(
+            f"Operating margin went from {percent(old['margin'])} to {percent(new['margin'])}. Operating income "
+            f"{change_text(old['operating_income'], new['operating_income'], percent_change)}.")
 
-    income = percent_change(old["operating_income"], new["operating_income"])
-    lines.append(
-        f"Operating margin went from {old['margin']:.1f}% to {new['margin']:.1f}%. "
-        f"Operating income {moved(old['operating_income'], new['operating_income'])} "
-        f"{abs(income):.1f}%, while revenue {moved(old['revenue'], new['revenue'])} "
-        f"{abs(growth):.1f}%.")
-
-    if old["debt"] == new["debt"] == 0:
+    if old["debt"] is None or new["debt"] is None:
+        debt = "Debt wasn't found for both years."
+    elif old["debt"] == new["debt"] == 0:
         debt = "There was no debt in either year."
     else:
-        debt = f"Debt went from {money(old['debt'])} to {money(new['debt'])}."
-    lease = percent_change(old["leases"], new["leases"])
-    lines.append(
-        f"{debt} Lease obligations {moved(old['leases'], new['leases'])} "
-        f"{abs(lease):.1f}% to {money(new['leases'])}.")
+        debt = f"Debt {change_text(old['debt'], new['debt'], percent_change)}."
+    if old["leases"] and new["leases"]:
+        debt += f" Lease obligations {change_text(old['leases'], new['leases'], percent_change)}."
+    lines.append(debt)
 
-    gap = new["cash_and_investments"] - old["cash_and_investments"]
-    lines.append(
-        f"Cash and investments together {moved(0, gap)} by {money(abs(gap))} to "
-        f"{money(new['cash_and_investments'])}.")
+    key, label = ("cash_and_investments", "Cash and investments together") if has_investments(history) \
+        else ("cash", "Cash")
+    if old[key] is not None and new[key] is not None:
+        lines.append(f"{label} {change_text(old[key], new[key], percent_change)}.")
     return lines
+
+
+def has_investments(history):
+    old, new = history[-2:]
+    found = old["cash_and_investments"] is not None and new["cash_and_investments"] is not None
+    return found and bool(old["investments"] or new["investments"])
 
 
 def cost_shifts(old, new):
     """The two costs that grew most as a share of revenue, and the one that shrank most."""
-    shares = []
-    for key, label in [("food", "food and packaging"), ("labor", "labor"), ("occupancy", "rent and occupancy"),
-                       ("other_operating", "other operating costs"), ("overhead", "corporate overhead")]:
-        before = old[key] / old["revenue"] * 100
-        after = new[key] / new["revenue"] * 100
-        shares.append((after - before, f"{label} went from {before:.1f}% to {after:.1f}%"))
+    shares, explained = [], 0
+    for label, now in new["costs"].items():
+        if now is None or old["costs"][label] is None:
+            continue
+        before = old["costs"][label] / old["revenue"] * 100
+        after = now / new["revenue"] * 100
+        explained += after - before
+        if percent(before) != percent(after):
+            shares.append((after - before, f"{label} went from {percent(before)} to {percent(after)}"))
     shares.sort(reverse=True)
     picked = [text for change, text in shares[:2] if change > 0]
-    if shares[-1][0] < 0:
+    if shares and shares[-1][0] < 0:
         picked.append(shares[-1][1])
-    listed = ", ".join(picked[:-1]) + " and " + picked[-1] if len(picked) > 1 else picked[0]
-    return f"As a share of revenue, {listed}."
+    text = f"As a share of revenue, {join_list(picked)}." if picked else ""
+    if new["margin"] is not None and old["margin"] is not None:
+        if abs(new["margin"] - old["margin"] + explained) >= 1:
+            text += " The costs we found don't fully explain the margin change, so check the 10-K for others."
+    return text.strip()
 
 
 def cash_flows(old, new):
-    text = (
-        f"Operations brought in {money(new['cash_from_operations'])}. Chipotle spent "
-        f"{money(new['buybacks'])} buying back its own stock, compared with {money(old['buybacks'])} "
-        f"the year before, and {money(new['building'])} on restaurants and equipment.")
-    gap = new["buybacks"] + new["building"] - new["cash_from_operations"]
-    if gap > 0:
-        text += f" Together that was {money(gap)} more than operations brought in."
+    before, now = old["flows"], new["flows"]
+    if now["operations"] is None:
+        return ""
+    verb = "brought in" if now["operations"] >= 0 else "used up"
+    text = f"Operations {verb} {money(abs(now['operations']))}."
+    spent, total = [], 0
+    for key, label in [("buybacks", "buying back its own stock"), ("dividends", "on dividends"),
+                       ("building", "on property and equipment")]:
+        if now[key]:
+            compared = f" ({money(before[key])} the year before)" if before[key] is not None else ""
+            spent.append(f"{money(now[key])} {label}{compared}")
+            total += now[key]
+    if spent:
+        text += f" The company spent {join_list(spent)}."
+    if len(spent) > 1 and total > now["operations"] >= 0:
+        text += f" Together that was {money(total - now['operations'])} more than operations brought in."
     return text
 
 
@@ -105,7 +132,7 @@ def reasons(history, notes):
     old, new = history[-2:]
     items = [
         ("Revenue", notes.get("revenue", "")),
-        ("Operating margin", (cost_shifts(old, new) + " " + notes.get("margin", "")).strip()),
+        ("Costs", (cost_shifts(old, new) + " " + notes.get("margin", "")).strip()),
         ("Leases", notes.get("leases", "")),
         ("Cash", cash_flows(old, new)),
     ]
@@ -121,14 +148,22 @@ def table_rows(history, percent_change):
         ("Debt", "money borrowed", "debt"),
         ("Lease obligations", "future rent owed, in today's dollars", "leases"),
         ("Cash", "", "cash"),
-        ("Cash and investments", "adds Treasury and corporate debt securities", "cash_and_investments"),
+        ("Cash and investments", "adds investments that are easy to sell", "cash_and_investments"),
     ]:
-        if key == "margin":
-            cells = [f"{old[key]:.1f}%", f"{new[key]:.1f}%", signed(new[key] - old[key], " pts")]
+        if key == "cash_and_investments" and not has_investments(history):
+            continue
+        before, now = old[key], new[key]
+        style = percent if key == "margin" else money
+        if before is None or now is None:
+            change = ""
+        elif key == "margin":
+            change = f"{now - before:+.1f} pts"
+        elif before == now:
+            change = "No change"
         else:
-            cells = [money(old[key]), money(new[key]),
-                     money_change(old[key], new[key], percent_change)]
-        rows.append((label, note, cells))
+            pct = percent_change(before, now)
+            change = "New this year" if pct is None else f"{pct:+.1f}%"
+        rows.append((label, note, [show(before, style), show(now, style), change]))
     return rows
 
 
@@ -145,10 +180,23 @@ def column(x, y, width, height, css_class, rounded):
             f'q{r:.1f},0 {r:.1f},{r:.1f} V{y + height:.1f} Z"/>')
 
 
-def chart(title, years, tips, labels, marks):
+def years_with(history, keys):
+    """The most recent years in a row that have every number the chart needs."""
+    kept = []
+    for h in reversed(history):
+        if any(h[key] is None for key in keys):
+            break
+        kept.insert(0, h)
+    return kept
+
+
+NO_CHART = '<p class="soft">Not found in the SEC data.</p>'
+
+
+def chart(title, years, tips, labels, marks, zero=BASE):
     slot = WIDTH / len(years)
     parts = [f'<svg viewBox="0 0 {WIDTH} {HEIGHT}" role="group" aria-label="{escape(title)}">',
-             f'<line class="axis" x1="0" x2="{WIDTH}" y1="{BASE}" y2="{BASE}"/>', marks]
+             f'<line class="axis" x1="0" x2="{WIDTH}" y1="{zero:.1f}" y2="{zero:.1f}"/>', marks]
     for i, (year, tip, (label, y)) in enumerate(zip(years, tips, labels)):
         middle = slot * (i + 0.5)
         parts.append(f'<text class="value" x="{middle:.1f}" y="{y - 8:.1f}">{label}</text>')
@@ -162,10 +210,13 @@ def chart(title, years, tips, labels, marks):
 
 def bar_chart(title, history, series):
     """Bars by year. With two series, the second is stacked on the first."""
+    history = years_with(history, [key for key, _ in series])
+    if len(history) < 2:
+        return NO_CHART
     bar = 24
     slot = WIDTH / len(history)
     totals = [sum(h[key] for key, _ in series) for h in history]
-    scale = (BASE - TOP) / max(totals)
+    scale = (BASE - TOP) / (max(totals) or 1)
     marks, labels, tips = [], [], []
     for i, h in enumerate(history):
         y = BASE
@@ -185,15 +236,21 @@ def bar_chart(title, history, series):
 
 
 def line_chart(title, history, key):
+    history = years_with(history, [key])
+    if len(history) < 2:
+        return NO_CHART
     slot = WIDTH / len(history)
-    scale = (BASE - TOP) / max(h[key] for h in history)
-    points = [(slot * (i + 0.5), BASE - h[key] * scale) for i, h in enumerate(history)]
+    values = [h[key] for h in history]
+    low, high = min(0, *values), max(0, *values)  # always include zero, so changes look their real size
+    bottom = BASE - 18 if low < 0 else BASE  # leave room for labels under negative points
+    scale = (bottom - TOP) / ((high - low) or 1)
+    points = [(slot * (i + 0.5), bottom - (v - low) * scale) for i, v in enumerate(values)]
     path = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
     marks = f'<polyline class="line" points="{path}"/>' + "".join(
         f'<circle class="dot" cx="{x:.1f}" cy="{y:.1f}" r="4"/>' for x, y in points)
-    labels = [(f"{h[key]:.1f}%", y) for h, (_, y) in zip(history, points)]
-    tips = [f"{h['year']}: {h[key]:.1f}%" for h in history]
-    return chart(title, [h["year"] for h in history], tips, labels, marks)
+    labels = [(percent(v), y if v >= 0 else y + 25) for v, (_, y) in zip(values, points)]
+    tips = [f"{h['year']}: {percent(h[key])}" for h in history]
+    return chart(title, [h["year"] for h in history], tips, labels, marks, zero=bottom + low * scale)
 
 
 # ---- The page ----
@@ -237,7 +294,7 @@ svg .value { fill:var(--ink); font-weight:600; }
 .hit:hover, .hit:focus-visible { fill-opacity:.06; }
 #tip { position:fixed; padding:5px 9px; border-radius:4px; background:var(--ink); color:var(--card);
   font-size:12px; pointer-events:none; max-width:240px; }
-details { margin-top:24px; } summary { cursor:pointer; }
+details { margin-top:16px; } .sources td { font-size:12px; white-space:normal; overflow-wrap:anywhere; } summary { cursor:pointer; }
 footer { margin-top:24px; font-size:12px; color:var(--soft); }
 @media (max-width:700px) { main { padding:20px 16px; } .charts { grid-template-columns:1fr; }
   dl { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:10px; }
@@ -288,25 +345,32 @@ def make_page(data, percent_change):
         + f'</th><td>{cells[0]}</td><td>{cells[1]}</td><td class="change">{cells[2]}</td></tr>'
         for label, note, cells in table_rows(history, percent_change))
 
-    notes = data.get("notes", {})
+    notes = data["notes"]
     why = "".join(f"<dt>{label}</dt><dd>{escape(text)}</dd>" for label, text in reasons(history, notes))
+    filing_link = f'<a href="{escape(latest["url"])}">the {new["year"]} 10-K</a>'
     if notes:
-        why_source = (f'Reasons and restaurant counts are from <a href="{escape(latest["url"])}">the {new["year"]} 10-K</a>, '
-                      f'{escape(notes["source"])}. Cost shares and cash flows are worked out from its numbers.')
+        why_source = (f'Reasons and restaurant counts are from {filing_link}, {escape(notes["source"])}. '
+                      "Cost shares and cash flows are worked out from its numbers.")
     else:
-        why_source = "Management's own reasons haven't been added for this 10-K yet."
+        why_source = (f"The reasons above are calculated from the numbers. For management's own reasons, read Item 7 of {filing_link}.")
+    why_section = f"<h2>Why it changed</h2><dl>{why}</dl>" if why else ""
 
-    cash_series = [("cash", "Cash"), ("investments", "Investments")]
-    legend = "".join(f'<span><i class="s{i}" style="background:var(--s{i})"></i>{label}</span>'
-                     for i, (_, label) in enumerate(cash_series, 1))
+    if has_investments(history):
+        cash_title, cash_series = "Cash and investments", [("cash", "Cash"), ("investments", "Investments")]
+        cash_legend = "".join(f'<span><i style="background:var(--s{i})"></i>{label}</span>'
+                              for i, (_, label) in enumerate(cash_series, 1))
+        investments_note = "<p>Investments leave out stakes in other companies, so they can be lower than on the balance sheet.</p>"
+    else:
+        cash_title, cash_series, cash_legend = "Cash", [("cash", "Cash")], "At the end of each fiscal year"
+        investments_note = "<p>No separate investments were found in the SEC data, so cash is shown alone.</p>"
 
     year_heads = "".join(f'<th scope="col">{h["year"]}</th>' for h in history)
     history_rows = "".join(
-        f'<tr><th scope="row">{label}</th>' + "".join(f"<td>{show(h[key])}</td>" for h in history) + "</tr>"
-        for label, key, show in [
+        f'<tr><th scope="row">{label}</th>' + "".join(f"<td>{show(h[key], style)}</td>" for h in history) + "</tr>"
+        for label, key, style in [
             ("Revenue", "revenue", money),
             ("Operating income", "operating_income", money),
-            ("Operating margin", "margin", lambda v: f"{v:.1f}%"),
+            ("Operating margin", "margin", percent),
             ("Debt", "debt", money),
             ("Lease obligations", "leases", money),
             ("Cash", "cash", money),
@@ -318,13 +382,18 @@ def make_page(data, percent_change):
         f'{money(r["original"])} and later changed to {money(r["now"])}. This page uses the later number.</p>'
         for r in data["restatements"])
 
+    cautions = "".join(f'<p class="note">Check: {escape(text)}</p>' for text in data["cautions"])
+    sources = "".join(
+        f'<tr><th scope="row">{name.replace("_", " ").capitalize()}</th><td>{" + ".join(labels) or "Not found"}</td></tr>'
+        for name, labels in new["labels"].items())
+
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{name}: what changed in the {new["year"]} 10-K</title>
-<meta name="claude:search" content="A one-page report on what changed in {name}'s {new["year"]} 10-K compared with the year before. It has a table, three charts and the reasons for changes in revenue, operating margin, debt, leases and cash, with links to both SEC filings.">
+<meta name="claude:search" content="A one-page report on what changed in {name}'s {new["year"]} 10-K compared with the year before. It has a table, three charts covering revenue, operating margin, debt, leases and cash, with links to both SEC filings.">
 <style>{STYLE}</style>
 </head>
 <body>
@@ -338,18 +407,21 @@ def make_page(data, percent_change):
 <thead><tr><th></th><th scope="col">{old["year"]}</th><th scope="col">{new["year"]}</th><th scope="col">Change</th></tr></thead>
 <tbody>{rows}</tbody>
 </table></div>
+{cautions}
 
-<h2>Why it changed</h2>
-<dl>{why}</dl>
+{why_section}
 
 <div class="charts">
 <section><h2>Revenue</h2><div class="legend">By fiscal year</div>{bar_chart("Revenue by year", history, [("revenue", "Revenue")])}</section>
 <section><h2>Operating margin</h2><div class="legend">Share of revenue left after operating costs</div>{line_chart("Operating margin by year", history, "margin")}</section>
-<section><h2>Cash and investments</h2><div class="legend">{legend}</div>{bar_chart("Cash and investments by year", history, cash_series)}</section>
+<section><h2>{cash_title}</h2><div class="legend">{cash_legend}</div>{bar_chart(cash_title + " by year", history, cash_series)}</section>
 </div>
 
 <details><summary>Show the {len(history)}-year numbers</summary>
 <div class="scroll"><table><thead><tr><th></th>{year_heads}</tr></thead><tbody>{history_rows}</tbody></table></div>
+</details>
+<details><summary>Show the SEC labels behind each {new["year"]} number</summary>
+<div class="scroll"><table class="sources"><tbody>{sources}</tbody></table></div>
 </details>
 
 <footer>
@@ -358,7 +430,7 @@ def make_page(data, percent_change):
 <a href="{escape(prior["url"])}">{old["year"]} 10-K</a> (filed {long_date(prior["filed"])}).</p>
 {restated}
 <p>{why_source}</p>
-<p>Investments leave out stakes in other companies, so they are lower than the balance sheet's long-term investments line.</p>
+{investments_note}
 </footer>
 </main>
 <div id="tip" role="status" hidden></div>
