@@ -73,6 +73,45 @@ def summary(history, percent_change):
     return lines
 
 
+def cost_shifts(old, new):
+    """The two costs that grew most as a share of revenue, and the one that shrank most."""
+    shares = []
+    for key, label in [("food", "food and packaging"), ("labor", "labor"), ("occupancy", "rent and occupancy"),
+                       ("other_operating", "other operating costs"), ("overhead", "corporate overhead")]:
+        before = old[key] / old["revenue"] * 100
+        after = new[key] / new["revenue"] * 100
+        shares.append((after - before, f"{label} went from {before:.1f}% to {after:.1f}%"))
+    shares.sort(reverse=True)
+    picked = [text for change, text in shares[:2] if change > 0]
+    if shares[-1][0] < 0:
+        picked.append(shares[-1][1])
+    listed = ", ".join(picked[:-1]) + " and " + picked[-1] if len(picked) > 1 else picked[0]
+    return f"As a share of revenue, {listed}."
+
+
+def cash_flows(old, new):
+    text = (
+        f"Operations brought in {money(new['cash_from_operations'])}. Chipotle spent "
+        f"{money(new['buybacks'])} buying back its own stock, compared with {money(old['buybacks'])} "
+        f"the year before, and {money(new['building'])} on restaurants and equipment.")
+    gap = new["buybacks"] + new["building"] - new["cash_from_operations"]
+    if gap > 0:
+        text += f" Together that was {money(gap)} more than operations brought in."
+    return text
+
+
+def reasons(history, notes):
+    """The "Why it changed" section: our math plus management's reasons, if we have them."""
+    old, new = history[-2:]
+    items = [
+        ("Revenue", notes.get("revenue", "")),
+        ("Operating margin", (cost_shifts(old, new) + " " + notes.get("margin", "")).strip()),
+        ("Leases", notes.get("leases", "")),
+        ("Cash", cash_flows(old, new)),
+    ]
+    return [(label, text) for label, text in items if text]
+
+
 def table_rows(history, percent_change):
     old, new = history[-2:]
     rows = []
@@ -173,6 +212,8 @@ h2 { margin:28px 0 8px; font-size:16px; }
 p, ul { margin:6px 0; } ul { padding-left:20px; } li { margin:4px 0; }
 .soft, .note { color:var(--soft); } .note { display:block; font-size:12px; }
 a { color:inherit; }
+dl { display:grid; grid-template-columns:130px 1fr; gap:8px 16px; margin:6px 0; }
+dt { font-weight:500; } dd { margin:0; }
 .scroll { overflow-x:auto; }
 table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
 th, td { padding:7px 8px; border-bottom:1px solid var(--rule); text-align:right; white-space:nowrap; }
@@ -197,13 +238,17 @@ svg .value { fill:var(--ink); font-weight:600; }
 details { margin-top:24px; } summary { cursor:pointer; }
 footer { margin-top:24px; font-size:12px; color:var(--soft); }
 @media (max-width:700px) { main { padding:20px 16px; } .charts { grid-template-columns:1fr; }
+  dl { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:10px; }
   table { font-size:13px; } th, td { padding:7px 4px; } td.change { white-space:normal; } }
 @media print {
   @page { size:letter; margin:12mm; }
   :root { color-scheme:light; --page:#fff; --card:#fff; --ink:#191919; --soft:#666; --rule:#e2e2e2;
     --s1:#257de0; --s2:#f47230; }
   * { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
-  body { padding:0; font-size:12px; } main { padding:0; max-width:none; }
+  body { padding:0; font-size:11px; line-height:1.4; } main { padding:0; max-width:none; }
+  h1 { font-size:20px; } h2 { margin:14px 0 4px; font-size:13px; } li { margin:1px 0; }
+  th, td { padding:3px 6px; } .note { display:inline; margin-left:6px; font-size:10px; }
+  dl { gap:4px 12px; grid-template-columns:100px 1fr; } footer { margin-top:10px; font-size:10px; }
   .charts { grid-template-columns:repeat(3,1fr); gap:18px; } details { display:none; }
 }
 """
@@ -240,6 +285,14 @@ def make_page(data, percent_change):
         f'<tr><th scope="row">{label}' + (f'<span class="note">{note}</span>' if note else "")
         + f'</th><td>{cells[0]}</td><td>{cells[1]}</td><td class="change">{cells[2]}</td></tr>'
         for label, note, cells in table_rows(history, percent_change))
+
+    notes = data.get("notes", {})
+    why = "".join(f"<dt>{label}</dt><dd>{escape(text)}</dd>" for label, text in reasons(history, notes))
+    if notes:
+        why_source = (f'Reasons and restaurant counts are from <a href="{escape(latest["url"])}">the {new["year"]} 10-K</a>, '
+                      f'{escape(notes["source"])}. Cost shares and cash flows are worked out from its numbers.')
+    else:
+        why_source = "Management's own reasons haven't been added for this 10-K yet."
 
     cash_series = [("cash", "Cash"), ("investments", "Investments")]
     legend = "".join(f'<span><i class="s{i}" style="background:var(--s{i})"></i>{label}</span>'
@@ -283,6 +336,9 @@ def make_page(data, percent_change):
 <tbody>{rows}</tbody>
 </table></div>
 
+<h2>Why it changed</h2>
+<dl>{why}</dl>
+
 <div class="charts">
 <section><h2>Revenue</h2><div class="legend">By fiscal year</div>{bar_chart("Revenue by year", history, [("revenue", "Revenue")])}</section>
 <section><h2>Operating margin</h2><div class="legend">Share of revenue left after operating costs</div>{line_chart("Operating margin by year", history, "margin")}</section>
@@ -298,6 +354,7 @@ def make_page(data, percent_change):
 <a href="{escape(latest["url"])}">{new["year"]} 10-K</a> (filed {long_date(latest["filed"])}) and
 <a href="{escape(prior["url"])}">{old["year"]} 10-K</a> (filed {long_date(prior["filed"])}).</p>
 {restated}
+<p>{why_source}</p>
 <p>Investments leave out stakes in other companies, so they are lower than the balance sheet's long-term investments line.</p>
 </footer>
 </main>

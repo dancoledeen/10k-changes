@@ -18,6 +18,8 @@ h2 { margin:28px 0 8px; font-size:16px; }
 p, ul { margin:6px 0; } ul { padding-left:20px; } li { margin:4px 0; }
 .soft, .note { color:var(--soft); } .note { display:block; font-size:12px; }
 a { color:inherit; }
+dl { display:grid; grid-template-columns:130px 1fr; gap:8px 16px; margin:6px 0; }
+dt { font-weight:500; } dd { margin:0; }
 .scroll { overflow-x:auto; }
 table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
 th, td { padding:7px 8px; border-bottom:1px solid var(--rule); text-align:right; white-space:nowrap; }
@@ -42,13 +44,17 @@ svg .value { fill:var(--ink); font-weight:600; }
 details { margin-top:24px; } summary { cursor:pointer; }
 footer { margin-top:24px; font-size:12px; color:var(--soft); }
 @media (max-width:700px) { main { padding:20px 16px; } .charts { grid-template-columns:1fr; }
+  dl { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:10px; }
   table { font-size:13px; } th, td { padding:7px 4px; } td.change { white-space:normal; } }
 @media print {
   @page { size:letter; margin:12mm; }
   :root { color-scheme:light; --page:#fff; --card:#fff; --ink:#191919; --soft:#666; --rule:#e2e2e2;
     --s1:#257de0; --s2:#f47230; }
   * { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
-  body { padding:0; font-size:12px; } main { padding:0; max-width:none; }
+  body { padding:0; font-size:11px; line-height:1.4; } main { padding:0; max-width:none; }
+  h1 { font-size:20px; } h2 { margin:14px 0 4px; font-size:13px; } li { margin:1px 0; }
+  th, td { padding:3px 6px; } .note { display:inline; margin-left:6px; font-size:10px; }
+  dl { gap:4px 12px; grid-template-columns:100px 1fr; } footer { margin-top:10px; font-size:10px; }
   .charts { grid-template-columns:repeat(3,1fr); gap:18px; } details { display:none; }
 }
 </style>
@@ -65,6 +71,9 @@ footer { margin-top:24px; font-size:12px; color:var(--soft); }
 <tbody><tr><th scope="row">Revenue</th><td>$11.31B</td><td>$11.93B</td><td class="change">+5.4%</td></tr><tr><th scope="row">Operating margin<span class="note">operating income / revenue</span></th><td>16.9%</td><td>16.2%</td><td class="change">-0.7 pts</td></tr><tr><th scope="row">Debt<span class="note">money borrowed</span></th><td>$0</td><td>$0</td><td class="change">No change</td></tr><tr><th scope="row">Lease obligations<span class="note">future rent owed, in today's dollars</span></th><td>$4.54B</td><td>$5.08B</td><td class="change">+11.8%</td></tr><tr><th scope="row">Cash</th><td>$749M</td><td>$351M</td><td class="change">-53.2%</td></tr><tr><th scope="row">Cash and investments<span class="note">adds Treasury and corporate debt securities</span></th><td>$2.22B</td><td>$1.17B</td><td class="change">-47.4%</td></tr></tbody>
 </table></div>
 
+<h2>Why it changed</h2>
+<dl><dt>Revenue</dt><dd>New restaurants drove the growth. Locations opened in 2024 and 2025 added $809M, while sales at restaurants open for at least 13 months fell 1.7%. Those restaurants had 2.9% fewer transactions, and the average check was 1.2% higher.</dd><dt>Operating margin</dt><dd>As a share of revenue, other operating costs went from 13.9% to 14.7%, labor went from 24.7% to 25.1% and corporate overhead went from 6.2% to 5.5%. Chipotle says other operating costs rose mainly because of more marketing and promotions, and labor rose because of lower sales volumes and higher wages. Lower stock compensation, bonuses and legal costs helped bring overhead down.</dd><dt>Leases</dt><dd>Most of the leases are for restaurants, and Chipotle went from 3,726 to 4,042 company-owned restaurants during the year.</dd><dt>Cash</dt><dd>Operations brought in $2.11B. Chipotle spent $2.43B buying back its own stock, compared with $1.00B the year before, and $666M on restaurants and equipment. Together that was $978M more than operations brought in.</dd></dl>
+
 <div class="charts">
 <section><h2>Revenue</h2><div class="legend">By fiscal year</div><svg viewBox="0 0 300 190" role="group" aria-label="Revenue by year"><line class="axis" x1="0" x2="300" y1="162" y2="162"/><path class="s1" d="M18.0,162.0 V81.2 q0,-4.0 4.0,-4.0 H38.0 q4.0,0 4.0,4.0 V162.0 Z"/><path class="s1" d="M78.0,162.0 V69.0 q0,-4.0 4.0,-4.0 H98.0 q4.0,0 4.0,4.0 V162.0 Z"/><path class="s1" d="M138.0,162.0 V55.1 q0,-4.0 4.0,-4.0 H158.0 q4.0,0 4.0,4.0 V162.0 Z"/><path class="s1" d="M198.0,162.0 V38.9 q0,-4.0 4.0,-4.0 H218.0 q4.0,0 4.0,4.0 V162.0 Z"/><path class="s1" d="M258.0,162.0 V32.0 q0,-4.0 4.0,-4.0 H278.0 q4.0,0 4.0,4.0 V162.0 Z"/><text class="value" x="30.0" y="69.2">$7.55B</text><text class="year" x="30.0" y="180">2021</text><rect class="hit" x="0.0" y="0" width="60.0" height="190" tabindex="0" role="img" aria-label="2021: $7.55B" data-tip="2021: $7.55B"/><text class="value" x="90.0" y="57.0">$8.63B</text><text class="year" x="90.0" y="180">2022</text><rect class="hit" x="60.0" y="0" width="60.0" height="190" tabindex="0" role="img" aria-label="2022: $8.63B" data-tip="2022: $8.63B"/><text class="value" x="150.0" y="43.1">$9.87B</text><text class="year" x="150.0" y="180">2023</text><rect class="hit" x="120.0" y="0" width="60.0" height="190" tabindex="0" role="img" aria-label="2023: $9.87B" data-tip="2023: $9.87B"/><text class="value" x="210.0" y="26.9">$11.31B</text><text class="year" x="210.0" y="180">2024</text><rect class="hit" x="180.0" y="0" width="60.0" height="190" tabindex="0" role="img" aria-label="2024: $11.31B" data-tip="2024: $11.31B"/><text class="value" x="270.0" y="20.0">$11.93B</text><text class="year" x="270.0" y="180">2025</text><rect class="hit" x="240.0" y="0" width="60.0" height="190" tabindex="0" role="img" aria-label="2025: $11.93B" data-tip="2025: $11.93B"/></svg></section>
 <section><h2>Operating margin</h2><div class="legend">Share of revenue left after operating costs</div><svg viewBox="0 0 300 190" role="group" aria-label="Operating margin by year"><line class="axis" x1="0" x2="300" y1="162" y2="162"/><polyline class="line" points="30.0,77.6 90.0,55.7 150.0,37.2 210.0,28.0 270.0,33.6"/><circle class="dot" cx="30.0" cy="77.6" r="4"/><circle class="dot" cx="90.0" cy="55.7" r="4"/><circle class="dot" cx="150.0" cy="37.2" r="4"/><circle class="dot" cx="210.0" cy="28.0" r="4"/><circle class="dot" cx="270.0" cy="33.6" r="4"/><text class="value" x="30.0" y="69.6">10.7%</text><text class="year" x="30.0" y="180">2021</text><rect class="hit" x="0.0" y="0" width="60.0" height="190" tabindex="0" role="img" aria-label="2021: 10.7%" data-tip="2021: 10.7%"/><text class="value" x="90.0" y="47.7">13.4%</text><text class="year" x="90.0" y="180">2022</text><rect class="hit" x="60.0" y="0" width="60.0" height="190" tabindex="0" role="img" aria-label="2022: 13.4%" data-tip="2022: 13.4%"/><text class="value" x="150.0" y="29.2">15.8%</text><text class="year" x="150.0" y="180">2023</text><rect class="hit" x="120.0" y="0" width="60.0" height="190" tabindex="0" role="img" aria-label="2023: 15.8%" data-tip="2023: 15.8%"/><text class="value" x="210.0" y="20.0">16.9%</text><text class="year" x="210.0" y="180">2024</text><rect class="hit" x="180.0" y="0" width="60.0" height="190" tabindex="0" role="img" aria-label="2024: 16.9%" data-tip="2024: 16.9%"/><text class="value" x="270.0" y="25.6">16.2%</text><text class="year" x="270.0" y="180">2025</text><rect class="hit" x="240.0" y="0" width="60.0" height="190" tabindex="0" role="img" aria-label="2025: 16.2%" data-tip="2025: 16.2%"/></svg></section>
@@ -80,6 +89,7 @@ footer { margin-top:24px; font-size:12px; color:var(--soft); }
 <a href="https://www.sec.gov/Archives/edgar/data/1058090/000105809026000009/cmg-20251231.htm">2025 10-K</a> (filed February 4, 2026) and
 <a href="https://www.sec.gov/Archives/edgar/data/1058090/000105809025000014/cmg-20241231.htm">2024 10-K</a> (filed February 5, 2025).</p>
 
+<p>Reasons and restaurant counts are from <a href="https://www.sec.gov/Archives/edgar/data/1058090/000105809026000009/cmg-20251231.htm">the 2025 10-K</a>, Item 7, Management&#x27;s Discussion and Analysis. Cost shares and cash flows are worked out from its numbers.</p>
 <p>Investments leave out stakes in other companies, so they are lower than the balance sheet's long-term investments line.</p>
 </footer>
 </main>
