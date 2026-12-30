@@ -8,6 +8,7 @@ report says "Not found". We never guess.
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from datetime import date
@@ -82,12 +83,21 @@ class CannotCompare(Exception):
 
 # ---- Getting data ----
 
-def download(url):
+def download(url, waits=(2, 4, 8)):
+    """Get one file from the SEC. If it says we're asking too often, wait and try again."""
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    time.sleep(0.2)  # the SEC allows 10 requests a second, so stay well under that
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
+        if error.code == 429:
+            if waits:
+                asked = error.headers.get("Retry-After", "")
+                if not asked.isdigit() or int(asked) <= 30:
+                    time.sleep(max(waits[0], int(asked) if asked.isdigit() else 0))
+                    return download(url, waits[1:])
+            raise CannotCompare("The SEC is getting too many requests right now. Wait a minute and try again.") from error
         if error.code == 404:
             raise CannotCompare("The SEC has no numbers on file for this company.") from error
         raise CannotCompare(f"The SEC refused the download (error {error.code}). Try again in a few minutes. "
@@ -99,26 +109,6 @@ def download(url):
 def load_tickers():
     """{ticker: [SEC ID, company name]}, with the biggest companies first."""
     return json.loads(TICKER_FILE.read_text(encoding="utf-8"))
-
-
-def search(text, limit=8):
-    """Companies that match a ticker or part of a name, as (ticker, name) pairs."""
-    tickers = load_tickers()
-    wanted = text.strip().lower()
-    exact = wanted.upper().replace(".", "-")
-    starts, contains = [], []
-    for ticker, (_, name) in tickers.items():
-        if name.lower().startswith(wanted):
-            starts.append(ticker)
-        elif " " + wanted in name.lower():
-            contains.append(ticker)
-    found, seen = [], set()
-    for ticker in ([exact] if exact in tickers else []) + starts + contains:
-        cik, name = tickers[ticker]
-        if cik not in seen:  # some companies have several tickers, like GOOGL and GOOG
-            seen.add(cik)
-            found.append((ticker, name))
-    return found[:limit]
 
 
 def find_cik(company):

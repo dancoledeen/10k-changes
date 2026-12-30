@@ -289,6 +289,7 @@ svg text { text-anchor:middle; font-size:12px; fill:var(--soft); }
 svg .value { fill:var(--ink); font-weight:600; }
 .axis { stroke:var(--rule); } .s1 { fill:var(--s1); } .s2 { fill:var(--s2); }
 .line { fill:none; stroke:var(--s1); stroke-width:2; stroke-linejoin:round; }
+.guess { max-width:960px; margin:0 auto 12px; }
 .matches { list-style:none; padding:0; } .matches a { display:block; padding:10px 0; border-bottom:1px solid var(--rule); }
 .dot { fill:var(--s1); stroke:var(--card); stroke-width:2; }
 .hit { fill:var(--ink); fill-opacity:0; outline:none; }
@@ -310,7 +311,7 @@ button { background:var(--ink); color:var(--card); border:0; cursor:pointer; }
   :root, :root[data-theme], :root:not([data-theme]) { color-scheme:light; --page:#fff; --card:#fff; --ink:#191919; --soft:#666; --rule:#e2e2e2;
     --s1:#257de0; --s2:#f47230; }
   * { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
-  .search { display:none; }
+  .search, .guess { display:none; }
   body { padding:0; font-size:11px; line-height:1.4; } main { padding:0; max-width:none; }
   h1 { font-size:20px; } h2 { margin:14px 0 4px; font-size:13px; } li { margin:1px 0; }
   th, td { padding:3px 6px; } .note { display:inline; margin-left:6px; font-size:10px; }

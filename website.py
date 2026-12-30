@@ -13,13 +13,17 @@ from urllib.parse import parse_qs, quote, urlparse
 
 import compare
 import edgar
+import search
 from report import STYLE
 
 KEEP_FOR = 60 * 60  # remember a finished report for an hour
 MOST_KEPT = 200
+NOTE_SPOT = "<!-- note -->"
 
 saved = {}  # {ticker: (time it was made, page)}
 one_at_a_time = threading.Lock()  # be polite to the SEC, and save memory
+
+OWNER_HINT = "If it's a brand, try the company that owns it. Private companies, like Patagonia, don't file 10-Ks."
 
 LOADING = """<script>
 document.querySelectorAll('form').forEach(form => form.addEventListener('submit', () => {
@@ -36,7 +40,7 @@ def search_form(text=""):
 
 
 def search_bar(text=""):
-    return f'<form class="search" action="/search"><a href="/">10-K changes</a>{search_form(text)}</form>{LOADING}'
+    return f'<form class="search" action="/search"><a href="/">10-K changes</a>{search_form(text)}</form>{NOTE_SPOT}{LOADING}'
 
 
 def simple_page(title, body, top=""):
@@ -68,26 +72,19 @@ def home_page():
 
 def matches_page(text, matches):
     if not matches:
-        return simple_page("No match", f"<p>Nothing matched \"{escape(text)}\". Check the spelling, or try the ticker. "
-                           "Some brands have a different company name. Google's is Alphabet, for example.</p>",
+        return simple_page("No match", f"<p>Nothing matched \"{escape(text)}\". {OWNER_HINT}</p>",
                            search_bar(text))
-    links = "".join(f'<li><a href="/report?ticker={quote(ticker)}">{escape(compare.tidy_name(name))} ({escape(ticker)})</a></li>'
+    links = "".join(f'<li><a href="/report?ticker={quote(ticker)}">{escape(name)} ({escape(ticker)})</a></li>'
                     for ticker, name in matches)
-    return simple_page("Which company?", f'<ul class="matches">{links}</ul>', search_bar(text))
+    return simple_page("Did you mean one of these?", f'<ul class="matches">{links}</ul><p class="note">Not here? {OWNER_HINT}</p>', search_bar(text))
 
 
-def pick_match(text, matches):
-    """The ticker to go straight to, or None if we should ask."""
-    if len(matches) == 1:
-        return matches[0][0]
-    word = text.strip().lower()
-    if matches and matches[0][0] == word.upper().replace(".", "-"):
-        # TEAM is Atlassian's ticker, but there is also a company called Team. Ask in cases like that.
-        ticker, name = matches[0]
-        other_name = any(other.lower().split()[0] == word for _, other in matches[1:])
-        if len(word) < 4 or name.lower().startswith(word) or not other_name:
-            return ticker
-    return None
+def add_note(page, typed, ticker):
+    """Tell the visitor if we guessed. The note is worked out again here, never taken from the link."""
+    found, note, _ = search.find(typed) if typed else (None, "", [])
+    if found != ticker or not note:
+        return page
+    return page.replace(NOTE_SPOT, f'<p class="guess" role="status">{escape(note)} Not right? Search again above.</p>', 1)
 
 
 def report_page(ticker):
@@ -105,26 +102,30 @@ def report_page(ticker):
 class Website(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
+        ticker = typed = ""
         values = {key: value[0][:60] for key, value in parse_qs(url.query).items()}
         try:
+            if url.path == "/report":
+                ticker = values.get("ticker", "").strip().upper().replace(".", "-")
+                typed = values.get("typed", "")
             if url.path == "/":
                 self.reply(200, home_page())
             elif url.path == "/search":
                 text = values.get("q", "").strip()
-                matches = edgar.search(text) if text else []
-                ticker = pick_match(text, matches)
+                ticker, _, matches = search.find(text)
                 if ticker:
                     self.send_response(302)
-                    self.send_header("Location", f"/report?ticker={quote(ticker)}")
+                    self.send_header("Location", f"/report?ticker={quote(ticker)}&typed={quote(text)}")
                     self.end_headers()
                 else:
                     self.reply(200, matches_page(text, matches))
             elif url.path == "/report":
-                self.reply(200, report_page(values.get("ticker", "").strip().upper().replace(".", "-")))
+                self.reply(200, add_note(report_page(ticker), typed, ticker))
             else:
                 self.reply(404, simple_page("Page not found", "", search_bar()))
         except edgar.CannotCompare as problem:
-            self.reply(422, simple_page("Can't compare this one", f"<p>{escape(str(problem))}</p>", search_bar()))
+            page = simple_page("Can't compare this one", f"<p>{escape(str(problem))}</p>", search_bar())
+            self.reply(422, add_note(page, typed, ticker))
         except (BrokenPipeError, ConnectionResetError):
             pass  # the visitor left before the page was ready
         except Exception as error:

@@ -3,10 +3,13 @@
 These use small made-up numbers, so they work without the internet.
 """
 
+import io
 import json
 import sys
 import tempfile
 import unittest
+import urllib.error
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -14,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import compare
 import edgar
 import report
+import search
 import website
 
 YEARLY = {  # label: value for year i (1 to 5), for things measured over a whole year
@@ -131,6 +135,21 @@ class Warnings(unittest.TestCase):
         self.assertIn("divisions", compare.build("TEST", submissions, facts)["cautions"][0])
 
 
+class TooManyRequests(unittest.TestCase):
+    def busy(self, times):
+        """A stand-in for the SEC that says "too many requests" a few times first."""
+        answers = [urllib.error.HTTPError("url", 429, "busy", {}, None)] * times + [io.BytesIO(b'{"ok": 1}')]
+        return mock.patch("urllib.request.urlopen", side_effect=answers)
+
+    def test_waits_and_tries_again(self):
+        with self.busy(2), mock.patch("time.sleep"):
+            self.assertEqual(edgar.download("https://example.com"), {"ok": 1})
+
+    def test_gives_up_with_a_clear_message(self):
+        with self.busy(9), mock.patch("time.sleep"), self.assertRaisesRegex(edgar.CannotCompare, "Wait a minute"):
+            edgar.download("https://example.com")
+
+
 class Refusals(unittest.TestCase):
     def test_banks(self):
         submissions, facts = sample()
@@ -155,23 +174,42 @@ class Refusals(unittest.TestCase):
 
 
 class Searching(unittest.TestCase):
-    def go_to(self, text):
-        return website.pick_match(text, edgar.search(text))
+    def check(self, pairs):
+        for typed, ticker in pairs.items():
+            with self.subTest(typed=typed):
+                self.assertEqual(search.find(typed)[0], ticker)
 
-    def test_ticker_goes_straight_to_the_report(self):
-        self.assertEqual([self.go_to(t) for t in ["cmg", "GE", "brk.b", " AAPL "]], ["CMG", "GE", "BRK-B", "AAPL"])
+    def test_exact(self):
+        self.check({"cmg": "CMG", "GE": "GE", "brk.b": "BRK-B", " AAPL ": "AAPL", "chipotle": "CMG", "disney": "DIS",
+                    "mcdonald's": "MCD", "coca cola": "KO", "apple": "AAPL", "delta": "DAL"})
+        self.assertEqual(search.find("CMG")[1], "")
 
-    def test_name_finds_the_company(self):
-        self.assertEqual(self.go_to("chipotle"), "CMG")
-        self.assertEqual(edgar.search("starbucks")[0][0], "SBUX")
+    def test_typos(self):
+        self.check({"starbuks": "SBUX", "chipolte": "CMG", "wallmart": "WMT", "nikee": "NKE", "dinsey": "DIS",
+                    "lulu lemon": "LULU", "micosoft": "MSFT", "netflx": "NFLX"})
+        self.assertIn("Starbucks", search.find("starbuks")[1])  # it says what it guessed
 
-    def test_asks_when_a_name_is_also_a_ticker(self):
-        self.assertIsNone(self.go_to("team"))  # Atlassian's ticker, and a company called Team
-        self.assertEqual(self.go_to("sony"), "SONY")
+    def test_brands(self):
+        self.check({"arc'teryx": "AS", "arcterix": "AS", "north face": "VFC", "gogle": "GOOGL", "instagram": "META"})
+        self.assertIn("Amer Sports", search.find("arcteryx")[1])
+
+    def test_every_brand_has_a_real_owner(self):
+        for ticker, _ in search.brands().values():
+            self.assertIn(ticker, edgar.load_tickers())
+
+    def test_asks_when_not_sure(self):
+        for typed in ["general", "team"]:
+            ticker, _, choices = search.find(typed)
+            self.assertIsNone(ticker)
+            self.assertGreater(len(choices), 1)
+
+    def test_nonsense_finds_nothing(self):
+        self.assertEqual(search.find("zzzzqq"), (None, "", []))
+        self.assertEqual(search.find("  "), (None, "", []))
 
     def test_typed_text_cannot_add_code_to_the_page(self):
-        page = website.matches_page("<script>bad", [])
-        self.assertNotIn("<script>bad", page)
+        self.assertNotIn("<script>bad", website.matches_page("<script>bad", []))
+        self.assertNotIn("<b>", website.add_note(website.NOTE_SPOT, "<b>starbuks", "SBUX"))
 
 
 class Math(unittest.TestCase):

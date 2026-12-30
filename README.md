@@ -16,7 +16,7 @@ Then open `reports/CMG.html` in a browser. Printing it gives you one page.
 python3 website.py
 ```
 
-Open http://localhost:8000 and type a ticker or a company name. Only your computer can open that address. Press Ctrl+C in the terminal to stop it.
+Open http://localhost:8000 and type a ticker, a company name or a brand. Spelling mistakes are fine. Only your computer can open that address. Press Ctrl+C in the terminal to stop it.
 
 To put it online, use a host that runs Python, with `python3 website.py` as the start command. The site uses the `PORT` setting that hosts provide.
 
@@ -24,8 +24,9 @@ To put it online, use a host that runs Python, with `python3 website.py` as the 
 
 1. `compare.py` looks up the ticker and runs everything.
 2. `edgar.py` gets the company's 10-K list and its numbers from the SEC. Companies label every figure they report, and the tool looks for those labels.
-3. `website.py` is the search page and serves reports in the browser.
-4. `report.py` writes the page. The sentences are templates filled in with the math.
+3. `search.py` works out which company you meant. Brands and their owners are in `data/brands.json`, so you can add more.
+4. `website.py` is the search page and serves reports in the browser.
+5. `report.py` writes the page. The sentences are templates filled in with the math.
 
 Companies use different labels for the same thing, so `edgar.py` has a list of labels to try for each number. If none of them is there, the report says "Not found". The bottom of each report shows which labels were used, so you can check them.
 

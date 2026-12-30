@@ -27,11 +27,12 @@ def percent_change(old, new):
 def tidy_name(name):
     """Turn "CHIPOTLE MEXICAN GRILL INC" into "Chipotle Mexican Grill"."""
     name = re.sub(r"\s*/.*$", "", name)  # some end in a state, like "/NEW"
-    name = re.sub(r",?\s+(inc|corp|co|ltd|plc|llc)\.?$", "", name, flags=re.IGNORECASE)
+    name = re.sub(r"(,?\s+(inc|corp|co|com|ltd|plc|llc)\.?)+$", "", name, flags=re.IGNORECASE)
     name = name.rstrip(" &")
     if name.isupper():
         name = re.sub(r"[A-Z][A-Z']*", lambda word: word[0].capitalize(), name)
         name = re.sub(r"\bMc([a-z])", lambda match: "Mc" + match[1].upper(), name)
+    name = re.sub(r"^([A-Z]) ([A-Z])$", r"\1\2", name)  # the SEC writes VF as "V F"
     return name
 
 
